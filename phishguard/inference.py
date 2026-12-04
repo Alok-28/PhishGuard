@@ -146,13 +146,15 @@ class Detector:
 
     def attack(self, url: str, attacks: list[str] | None = None, seed: int = 7) -> list[dict]:
         """Rewrite `url` with each attack and score every variant under every available model."""
-        rows = []
-        for i, name in enumerate(attacks or ATTACK_NAMES):
-            adv = perturb(url, name, seed=seed + i)
-            row = {"attack": name, "url": adv}
-            for v in self.variants:
-                row[v] = self.predict_batch([adv], variant=v)[0]["probability"]
-            rows.append(row)
+        names = list(attacks or ATTACK_NAMES)
+        advs = [perturb(url, name, seed=seed + i) for i, name in enumerate(names)]
+        rows = [{"attack": n, "url": a} for n, a in zip(names, advs)]
+        # Features are extracted once and every variant scores all URLs in a single batch.
+        X = np.stack([features_to_array(extract_features(a)) for a in advs])
+        for v in self.variants:
+            _, _, ens = self._scores(advs, X, v)
+            for row, p in zip(rows, ens):
+                row[v] = float(p)
         return rows
 
     def info(self) -> dict:
