@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+models/*
+!models/.gitkeep
+reports/*
+!reports/.gitkeep
+*.zip
+.ipynb_checkpoints/
+
+# Web app
+web/node_modules/
+web/dist/
+.env
+
+# Local scratch
+Claude outputs/

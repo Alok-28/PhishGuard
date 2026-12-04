@@ -1,0 +1,14 @@
+.venv
+.git
+**/__pycache__
+**/.pytest_cache
+data
+models
+reports
+*.zip
+web/node_modules
+web/dist
+notebooks
+dashboard
+tests
+docs

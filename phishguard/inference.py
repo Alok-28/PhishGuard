@@ -1,0 +1,168 @@
+"""Load trained models and score URLs. Used by the FastAPI service and the Streamlit dashboard."""
+
+from __future__ import annotations
+
+import json
+import warnings
+from pathlib import Path
+
+import joblib
+import numpy as np
+
+from .adversarial import ATTACK_NAMES, perturb
+from .explain import top_contributions
+from .features import FEATURE_NAMES, extract_features, features_to_array
+
+VARIANTS = ("hardened", "baseline")
+
+
+def _signals(feats: dict, meta: dict) -> list[str]:
+    """Plain-language red flags, independent of the model, shown next to the verdict."""
+    out = []
+    brand, p = meta["brand"], meta["parsed"]
+    if feats["homoglyph_brand"]:
+        out.append(f"Domain '{brand['label']}' imitates '{brand['nearest_brand']}' with look-alike characters")
+    elif feats["typosquat_brand"] and brand["distance"] == 0:
+        out.append(f"Brand name '{brand['label']}' on a domain the brand does not own ({p.registered_domain})")
+    elif feats["typosquat_brand"]:
+        out.append(f"Domain '{brand['label']}' is {brand['distance']} edit(s) away from '{brand['nearest_brand']}'")
+    if feats["brand_in_domain_combo"]:
+        out.append(f"Brand '{brand['combo_brand']}' combined with other words in the domain")
+    if feats["brand_in_subdomain_or_path"]:
+        out.append(f"Brand '{meta['brand_elsewhere']}' appears outside the real domain ({p.registered_domain})")
+    if feats["non_ascii_chars"]:
+        out.append(f"{feats['non_ascii_chars']} non-ASCII character(s) in the URL")
+    if feats["has_punycode"]:
+        out.append("Punycode (xn--) hostname")
+    if feats["has_ip_host"]:
+        out.append("Raw IP address instead of a domain name")
+    if feats["has_at_symbol"]:
+        out.append("'@' in URL (the browser ignores everything before it)")
+    if feats["is_shortener"]:
+        out.append("URL shortener hides the real destination")
+    if feats["suspicious_tld"]:
+        out.append(f"Top-level domain '.{p.suffix}' is common in abuse")
+    if feats["num_suspicious_keywords"]:
+        out.append(f"{feats['num_suspicious_keywords']} credential-bait keyword(s) (login, verify, account...)")
+    if feats["double_slash_redirect"]:
+        out.append("'//' inside the path (possible redirect)")
+    if not feats["uses_https"]:
+        out.append("Not served over HTTPS")
+    if feats["url_length"] > 100:
+        out.append(f"Very long URL ({feats['url_length']} characters)")
+    return out
+
+
+class Detector:
+    def __init__(self, model_dir: str | Path = "models", threshold: float | None = None):
+        self.model_dir = Path(model_dir)
+        meta_path = self.model_dir / "metadata.json"
+        self.metadata = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+        trained_features = self.metadata.get("feature_names")
+        if trained_features and trained_features != FEATURE_NAMES:
+            raise RuntimeError("models/ were trained with a different feature list than phishguard/features.py; retrain or sync the code.")
+        self.threshold = threshold if threshold is not None else self.metadata.get("threshold", 0.5)
+
+        self.rf, self.cnn = {}, {}
+        for v in VARIANTS:
+            path = self.model_dir / f"rf_{v}.joblib"
+            if path.exists():
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")  # sklearn version mismatch warning is surfaced via /model-info instead
+                    self.rf[v] = joblib.load(path)
+        try:
+            from .cnn import load_cnn, predict_proba
+
+            self._cnn_predict = predict_proba
+            for v in VARIANTS:
+                path = self.model_dir / f"cnn_{v}.pt"
+                if path.exists():
+                    self.cnn[v] = load_cnn(path)
+        except ImportError:
+            self._cnn_predict = None  # torch not installed: RF-only mode
+        if not self.rf:
+            raise FileNotFoundError(f"No rf_*.joblib found in {self.model_dir.resolve()}. Train in Colab and copy the models folder here.")
+
+    @property
+    def variants(self) -> list[str]:
+        return [v for v in VARIANTS if v in self.rf]
+
+    def _variant(self, variant: str | None) -> str:
+        if variant in self.rf:
+            return variant
+        return self.variants[0]
+
+    def _scores(self, urls: list[str], X: np.ndarray, variant: str):
+        rf = self.rf[variant]
+        cls = list(rf.classes_).index(1)
+        rf_p = rf.predict_proba(X)[:, cls]
+        cnn_p = None
+        if variant in self.cnn:
+            cnn_p = self._cnn_predict(self.cnn[variant], urls)
+        ens = rf_p if cnn_p is None else (rf_p + cnn_p) / 2
+        return rf_p, cnn_p, ens
+
+    def predict(self, url: str, variant: str | None = None, explain: bool = True, top_k: int = 8) -> dict:
+        variant = self._variant(variant)
+        feats, meta = extract_features(url, return_meta=True)
+        x = features_to_array(feats)
+        rf_p, cnn_p, ens = self._scores([url], x[None, :], variant)
+        prob = float(ens[0])
+        result = {
+            "url": url,
+            "model_variant": variant,
+            "verdict": "phishing" if prob >= self.threshold else "legitimate",
+            "probability": prob,
+            "threshold": self.threshold,
+            "scores": {"random_forest": float(rf_p[0]), "char_cnn": None if cnn_p is None else float(cnn_p[0])},
+            "signals": _signals(feats, meta),
+            "features": feats,
+        }
+        if explain:
+            result["explanation"] = top_contributions(self.rf[variant], x, k=top_k)
+        return result
+
+    def predict_batch(self, urls: list[str], variant: str | None = None) -> list[dict]:
+        variant = self._variant(variant)
+        X = np.stack([features_to_array(extract_features(u)) for u in urls])
+        rf_p, cnn_p, ens = self._scores(urls, X, variant)
+        return [
+            {
+                "url": u,
+                "verdict": "phishing" if ens[i] >= self.threshold else "legitimate",
+                "probability": float(ens[i]),
+                "random_forest": float(rf_p[i]),
+                "char_cnn": None if cnn_p is None else float(cnn_p[i]),
+            }
+            for i, u in enumerate(urls)
+        ]
+
+    def attack(self, url: str, attacks: list[str] | None = None, seed: int = 7) -> list[dict]:
+        """Rewrite `url` with each attack and score every variant under every available model."""
+        rows = []
+        for i, name in enumerate(attacks or ATTACK_NAMES):
+            adv = perturb(url, name, seed=seed + i)
+            row = {"attack": name, "url": adv}
+            for v in self.variants:
+                row[v] = self.predict_batch([adv], variant=v)[0]["probability"]
+            rows.append(row)
+        return rows
+
+    def info(self) -> dict:
+        import sklearn
+
+        trained_with = self.metadata.get("versions", {}).get("scikit-learn")
+        return {
+            "variants": self.variants,
+            "char_cnn_loaded": sorted(self.cnn),
+            "threshold": self.threshold,
+            "n_features": len(FEATURE_NAMES),
+            "feature_names": FEATURE_NAMES,
+            "metrics": self.metadata.get("metrics", {}),
+            "trained_at": self.metadata.get("trained_at"),
+            "dataset": self.metadata.get("dataset"),
+            "sizes": {k: self.metadata.get(k) for k in ("n_train", "n_val", "n_test", "n_adv_train", "n_adv_test")},
+            "sklearn_runtime": sklearn.__version__,
+            "sklearn_trained": trained_with,
+            "sklearn_mismatch": bool(trained_with and trained_with != sklearn.__version__),
+        }
