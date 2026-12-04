@@ -87,7 +87,11 @@ h3 { margin: 0 0 12px; font-size: var(--t-md); }
 .nav-links a:hover { color: var(--paper); }
 .nav-links .gh { display: inline-flex; align-items: center; gap: 7px; color: var(--paper); border: 1px solid var(--rule-strong); padding: 7px 14px; border-radius: 10px; }
 .nav-links .gh:hover { border-color: var(--paper); }
-@media (max-width: 760px) { .nav-links a:not(.gh) { display: none; } }
+@media (max-width: 760px) {
+  .nav-links { gap: 18px; }
+  .nav-links .gh { font-size: 0; gap: 0; padding: 8px 10px; } /* icon only */
+}
+@media (max-width: 420px) { .nav-links a[href='#method'] { display: none; } .nav-links { gap: 14px; } }
 
 /* ------------------------------------------------------------ hero */
 .hero { position: relative; padding: 148px 0 72px; overflow: hidden; }
@@ -281,6 +285,46 @@ h3 { margin: 0 0 12px; font-size: var(--t-md); }
 .footer-side { display: flex; flex-direction: column; align-items: flex-start; gap: 20px; }
 .credits { list-style: none; margin: 0; padding: 0; color: var(--muted); font-size: var(--t-sm); display: grid; gap: 4px; }
 @media (max-width: 760px) { .footer-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ------------------------------------------------------------ phones */
+@media (max-width: 640px) {
+  .container { width: calc(100% - 32px); }
+  .hero { padding: 96px 0 48px; }
+  .section { padding-top: 72px; }
+  .section-head { margin-bottom: 24px; }
+  .footer { margin-top: 88px; padding: 36px 0 48px; }
+  .panel { padding: 18px 16px; border-radius: 16px; }
+  .result { margin-top: 32px; }
+  .result-card { padding: 20px 16px; border-radius: 16px; }
+  .result-head { padding-bottom: 18px; gap: 18px; }
+  .verdict { flex-basis: 100%; gap: 12px; }
+  .verdict-prob { flex: 1 1 100%; }
+  .model-scores { gap: 16px; padding: 18px 0; }
+  .result-body { gap: 28px; padding-top: 20px; }
+  .console { padding: 14px; border-radius: 16px; }
+  .console-foot { align-items: flex-start; }
+  /* 16px stops iOS Safari from zooming into the field on focus */
+  .url-input { font-size: 16px; }
+  .btn-primary, .btn-outline { min-height: 48px; }
+  .lab-score { gap: 28px; }
+
+  /* attack table -> one card per attack */
+  .attack-table { min-width: 0; margin-top: 16px; }
+  .attack-table thead { display: none; }
+  .attack-table tbody { display: grid; gap: 10px; }
+  .attack-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 12px; border-radius: 12px; background: var(--panel-2); }
+  .attack-table td { display: block; padding: 0; border: 0; }
+  .attack-table td.name { grid-column: 1 / -1; font-weight: 600; }
+  .attack-table td.url { grid-column: 1 / -1; }
+  .attack-table td.num { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .attack-table td.num::before { content: attr(data-label); width: 100%; color: var(--muted); font-size: 0.75rem; }
+  .attack-table .tag { margin-left: 0; }
+
+  .metrics-table { font-size: 0.8rem; }
+  .metrics-table th, .metrics-table td { padding: 9px 4px; }
+  .metrics-table td:first-child { padding-left: 0; }
+  .stat { padding: 20px 18px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

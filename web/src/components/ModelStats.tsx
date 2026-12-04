@@ -1,5 +1,6 @@
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ATTACK_LABELS, type ModelInfo } from '../api';
+import { useIsPhone } from '../useMedia';
 import CountUp from './reactbits/CountUp';
 
 const BASE = '#5B6B80';
@@ -29,6 +30,7 @@ function Stat({ label, value, suffix = '%', decimals = 1, detail, accent }: { la
 export default function ModelStats({ info }: { info: ModelInfo | null }) {
   const clean = info?.metrics.clean;
   const adv = info?.metrics.adversarial;
+  const phone = useIsPhone();
 
   return (
     <section className="section" id="performance">
@@ -60,7 +62,7 @@ export default function ModelStats({ info }: { info: ModelInfo | null }) {
                   <span><i style={{ background: BASE }} /> baseline</span>
                   <span><i style={{ background: HARD }} /> hardened</span>
                 </div>
-                <PerAttack adv={adv} />
+                <PerAttack adv={adv} phone={phone} />
               </div>
 
               <div className="panel">
@@ -68,7 +70,11 @@ export default function ModelStats({ info }: { info: ModelInfo | null }) {
                 <div className="table-wrap">
                   <table className="metrics-table">
                     <thead>
-                      <tr><th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>FPR</th></tr>
+                      {phone ? (
+                        <tr><th>Model</th><th title="Accuracy">Acc.</th><th title="Precision">Prec.</th><th title="Recall">Rec.</th><th title="False positive rate">FPR</th></tr>
+                      ) : (
+                        <tr><th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>FPR</th></tr>
+                      )}
                     </thead>
                     <tbody>
                       {ROWS.filter(([k]) => clean[k]).map(([k, name]) => (
@@ -101,7 +107,7 @@ export default function ModelStats({ info }: { info: ModelInfo | null }) {
   );
 }
 
-function PerAttack({ adv }: { adv: NonNullable<ModelInfo['metrics']['adversarial']> }) {
+function PerAttack({ adv, phone }: { adv: NonNullable<ModelInfo['metrics']['adversarial']>; phone: boolean }) {
   const b = adv.ensemble_baseline?.per_attack ?? {};
   const h = adv.ensemble_hardened?.per_attack ?? {};
   const data = Object.keys(b)
@@ -111,7 +117,7 @@ function PerAttack({ adv }: { adv: NonNullable<ModelInfo['metrics']['adversarial
     <ResponsiveContainer width="100%" height={30 * data.length + 30}>
       <BarChart data={data} layout="vertical" margin={{ top: 0, right: 12, bottom: 0, left: 0 }} barGap={2} barCategoryGap="20%">
         <XAxis type="number" domain={[0, 1]} tickFormatter={v => `${Math.round(v * 100)}%`} tick={{ fill: '#8A97A8', fontSize: 11 }} axisLine={false} tickLine={false} />
-        <YAxis type="category" dataKey="label" width={140} tick={{ fill: '#C9D2DD', fontSize: 12 }} axisLine={false} tickLine={false} />
+        <YAxis type="category" dataKey="label" width={phone ? 104 : 140} tick={{ fill: '#C9D2DD', fontSize: phone ? 11 : 12 }} axisLine={false} tickLine={false} />
         <Tooltip
           cursor={{ fill: 'rgba(255,255,255,0.04)' }}
           content={({ active, payload }) => {

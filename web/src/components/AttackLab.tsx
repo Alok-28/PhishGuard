@@ -2,9 +2,12 @@ import { CheckCircle2, Loader2, Swords, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Bar, BarChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api, ATTACK_LABELS, type AttackRow } from '../api';
+import { useIsPhone } from '../useMedia';
 
 const BASE = '#5B6B80';
 const HARD = '#6FA8FF';
+const AXIS = { fill: '#8A97A8', fontSize: 11 };
+const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 function Caught({ p, thr }: { p?: number; thr: number }) {
   if (p === undefined) return null;
@@ -16,6 +19,7 @@ function Caught({ p, thr }: { p?: number; thr: number }) {
 }
 
 export default function AttackLab() {
+  const phone = useIsPhone();
   const [url, setUrl] = useState('http://secure-login-update.xyz/account/verify.php?id=8812');
   const [rows, setRows] = useState<AttackRow[] | null>(null);
   const [thr, setThr] = useState(0.5);
@@ -101,11 +105,27 @@ export default function AttackLab() {
                 <span><i style={{ background: HARD }} /> hardened</span>
                 <span><i className="dash" /> decision threshold</span>
               </div>
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={data} margin={{ top: 10, right: 8, bottom: 30, left: 0 }} barGap={2} barCategoryGap="22%">
-                  <XAxis dataKey="label" tick={{ fill: '#8A97A8', fontSize: 11 }} interval={0} angle={-25} textAnchor="end" axisLine={false} tickLine={false} />
-                  <YAxis domain={[0, 1]} tickFormatter={v => `${Math.round(v * 100)}%`} tick={{ fill: '#8A97A8', fontSize: 11 }} axisLine={false} tickLine={false} width={44} />
-                  <ReferenceLine y={thr} stroke="#8A97A8" strokeDasharray="5 4" />
+              <ResponsiveContainer width="100%" height={phone ? 32 * data.length + 30 : 300}>
+                <BarChart
+                  data={data}
+                  layout={phone ? 'vertical' : 'horizontal'}
+                  margin={phone ? { top: 0, right: 8, bottom: 0, left: 0 } : { top: 10, right: 8, bottom: 30, left: 0 }}
+                  barGap={2}
+                  barCategoryGap={phone ? '18%' : '22%'}
+                >
+                  {phone ? (
+                    <>
+                      <XAxis type="number" domain={[0, 1]} ticks={[0, 0.5, 1]} tickFormatter={pct} tick={AXIS} axisLine={false} tickLine={false} />
+                      <YAxis type="category" dataKey="label" width={104} tick={{ fill: '#C9D2DD', fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <ReferenceLine x={thr} stroke="#8A97A8" strokeDasharray="5 4" />
+                    </>
+                  ) : (
+                    <>
+                      <XAxis dataKey="label" tick={AXIS} interval={0} angle={-25} textAnchor="end" axisLine={false} tickLine={false} />
+                      <YAxis domain={[0, 1]} tickFormatter={pct} tick={AXIS} axisLine={false} tickLine={false} width={44} />
+                      <ReferenceLine y={thr} stroke="#8A97A8" strokeDasharray="5 4" />
+                    </>
+                  )}
                   <Tooltip
                     cursor={{ fill: 'rgba(255,255,255,0.04)' }}
                     content={({ active, payload }) => {
@@ -121,8 +141,8 @@ export default function AttackLab() {
                       );
                     }}
                   />
-                  <Bar dataKey="baseline" name="baseline" fill={BASE} radius={[4, 4, 0, 0]} maxBarSize={26} />
-                  <Bar dataKey="hardened" name="hardened" fill={HARD} radius={[4, 4, 0, 0]} maxBarSize={26} />
+                  <Bar dataKey="baseline" name="baseline" fill={BASE} radius={phone ? [0, 4, 4, 0] : [4, 4, 0, 0]} maxBarSize={phone ? 11 : 26} />
+                  <Bar dataKey="hardened" name="hardened" fill={HARD} radius={phone ? [0, 4, 4, 0] : [4, 4, 0, 0]} maxBarSize={phone ? 11 : 26} />
                 </BarChart>
               </ResponsiveContainer>
 
@@ -139,10 +159,10 @@ export default function AttackLab() {
                   <tbody>
                     {data.map(r => (
                       <tr key={r.attack}>
-                        <td>{r.label}</td>
+                        <td className="name">{r.label}</td>
                         <td className="url">{r.url}</td>
-                        <td className="num">{((r.baseline ?? 0) * 100).toFixed(0)}% <Caught p={r.baseline} thr={thr} /></td>
-                        <td className="num">{((r.hardened ?? 0) * 100).toFixed(0)}% <Caught p={r.hardened} thr={thr} /></td>
+                        <td className="num" data-label="Baseline">{((r.baseline ?? 0) * 100).toFixed(0)}% <Caught p={r.baseline} thr={thr} /></td>
+                        <td className="num" data-label="Hardened">{((r.hardened ?? 0) * 100).toFixed(0)}% <Caught p={r.hardened} thr={thr} /></td>
                       </tr>
                     ))}
                   </tbody>
