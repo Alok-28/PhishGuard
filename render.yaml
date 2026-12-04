@@ -16,7 +16,7 @@ services:
         value: Alxk28/phishguard-models
       # Frontend origins allowed to call the API (your Vercel URL + local dev).
       - key: PHISHGUARD_CORS
-        value: https://phishguard.vercel.app,http://localhost:5173
+        value: https://phish-guard-sigma-one.vercel.app,http://localhost:5173
       # Also allow Vercel preview deployments of this project.
       - key: PHISHGUARD_CORS_REGEX
-        value: https://phishguard[a-z0-9-]*\.vercel\.app
+        value: https://phish-guard-[a-z0-9-]*\.vercel\.app

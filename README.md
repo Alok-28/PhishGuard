@@ -6,7 +6,7 @@
 
 Random Forest + character-level CNN ensemble · homoglyph & typosquat detection · explainable verdicts · attack lab
 
-[**Live demo**](#deploy) · [How it works](#how-it-works) · [Results](#results) · [Run locally](#run-locally) · [Train your own](#train-your-own-models)
+[**Live demo**](https://phish-guard-sigma-one.vercel.app/) · [How it works](#how-it-works) · [Results](#results) · [Run locally](#run-locally) · [Train your own](#train-your-own-models)
 
 ![PhishGuard](docs/hero.png)
 
@@ -102,8 +102,8 @@ Everything runs on free tiers, no credit card needed:
 | Part | Host | Notes |
 |---|---|---|
 | Models | Hugging Face Hub ([Alxk28/phishguard-models](https://huggingface.co/Alxk28/phishguard-models)) | downloaded by the API at build time |
-| API | Render free web service ([render.yaml](render.yaml)) | 512 MB RAM; sleeps after 15 min idle, the first request then takes ~1 min |
-| Web app | Vercel (root directory `web`) | env `VITE_API_URL` = your Render URL |
+| API | Render free web service ([render.yaml](render.yaml), [API docs](https://phishguard-p27l.onrender.com/docs)) | 512 MB RAM; sleeps after 15 min idle, the first request then takes ~1 min |
+| Web app | Vercel ([phish-guard-sigma-one.vercel.app](https://phish-guard-sigma-one.vercel.app/), root directory `web`) | env `VITE_API_URL` = your Render URL |
 
 **Fitting in 512 MB.** Loaded with scikit-learn and PyTorch, the models need about 1.2 GB of RAM.
 `scripts/compact_models.py` repacks the *same* trained parameters into flat NumPy arrays
