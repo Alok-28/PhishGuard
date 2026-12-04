@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 MODELS = Path(__file__).resolve().parents[1] / "models"
-pytestmark = pytest.mark.skipif(not list(MODELS.glob("rf_*.joblib")), reason="no trained models in models/")
+pytestmark = pytest.mark.skipif(not list(MODELS.glob("rf_*.*")), reason="no trained models in models/")
 
 
 @pytest.fixture(scope="module")

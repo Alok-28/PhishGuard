@@ -6,10 +6,10 @@ import json
 import warnings
 from pathlib import Path
 
-import joblib
 import numpy as np
 
 from .adversarial import ATTACK_NAMES, perturb
+from .compact import CompactCNN, CompactForest
 from .explain import top_contributions
 from .features import FEATURE_NAMES, extract_features, features_to_array
 
@@ -63,25 +63,32 @@ class Detector:
             raise RuntimeError("models/ were trained with a different feature list than phishguard/features.py; retrain or sync the code.")
         self.threshold = threshold if threshold is not None else self.metadata.get("threshold", 0.5)
 
+        # Prefer the compact NumPy versions (rf_*.npz / cnn_*.npz, see compact.py): same predictions,
+        # a fraction of the memory, and no scikit-learn / PyTorch needed at runtime.
         self.rf, self.cnn = {}, {}
         for v in VARIANTS:
-            path = self.model_dir / f"rf_{v}.joblib"
-            if path.exists():
+            compact, pickled = self.model_dir / f"rf_{v}.npz", self.model_dir / f"rf_{v}.joblib"
+            if compact.exists():
+                self.rf[v] = CompactForest.load(compact)
+            elif pickled.exists():
+                import joblib
+
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore")  # sklearn version mismatch warning is surfaced via /model-info instead
-                    self.rf[v] = joblib.load(path)
-        try:
-            from .cnn import load_cnn, predict_proba
+                    self.rf[v] = joblib.load(pickled)
+        for v in VARIANTS:
+            compact, pt = self.model_dir / f"cnn_{v}.npz", self.model_dir / f"cnn_{v}.pt"
+            if compact.exists():
+                self.cnn[v] = CompactCNN.load(compact)
+            elif pt.exists():
+                try:
+                    from .cnn import load_cnn
 
-            self._cnn_predict = predict_proba
-            for v in VARIANTS:
-                path = self.model_dir / f"cnn_{v}.pt"
-                if path.exists():
-                    self.cnn[v] = load_cnn(path)
-        except ImportError:
-            self._cnn_predict = None  # torch not installed: RF-only mode
+                    self.cnn[v] = CompactCNN.from_torch(load_cnn(pt))
+                except ImportError:
+                    pass  # torch not installed: RF-only mode
         if not self.rf:
-            raise FileNotFoundError(f"No rf_*.joblib found in {self.model_dir.resolve()}. Train in Colab and copy the models folder here.")
+            raise FileNotFoundError(f"No rf_*.npz or rf_*.joblib in {self.model_dir.resolve()}. Train in Colab and copy the models folder here.")
 
     @property
     def variants(self) -> list[str]:
@@ -98,7 +105,7 @@ class Detector:
         rf_p = rf.predict_proba(X)[:, cls]
         cnn_p = None
         if variant in self.cnn:
-            cnn_p = self._cnn_predict(self.cnn[variant], urls)
+            cnn_p = self.cnn[variant].predict_proba(urls)
         ens = rf_p if cnn_p is None else (rf_p + cnn_p) / 2
         return rf_p, cnn_p, ens
 
@@ -149,10 +156,16 @@ class Detector:
         return rows
 
     def info(self) -> dict:
-        import sklearn
+        try:
+            import sklearn
 
+            runtime = sklearn.__version__
+        except ImportError:
+            runtime = None
         trained_with = self.metadata.get("versions", {}).get("scikit-learn")
+        pickled = any(not isinstance(m, CompactForest) for m in self.rf.values())
         return {
+            "runtime": "pickled" if pickled else "compact",
             "variants": self.variants,
             "char_cnn_loaded": sorted(self.cnn),
             "threshold": self.threshold,
@@ -162,7 +175,7 @@ class Detector:
             "trained_at": self.metadata.get("trained_at"),
             "dataset": self.metadata.get("dataset"),
             "sizes": {k: self.metadata.get(k) for k in ("n_train", "n_val", "n_test", "n_adv_train", "n_adv_test")},
-            "sklearn_runtime": sklearn.__version__,
+            "sklearn_runtime": runtime,
             "sklearn_trained": trained_with,
-            "sklearn_mismatch": bool(trained_with and trained_with != sklearn.__version__),
+            "sklearn_mismatch": bool(pickled and trained_with and trained_with != runtime),
         }

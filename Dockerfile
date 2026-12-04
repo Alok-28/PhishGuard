@@ -14,8 +14,7 @@ RUN useradd -m -u 1000 user
 WORKDIR /app
 
 COPY requirements-deploy.txt .
-RUN pip install torch --index-url https://download.pytorch.org/whl/cpu \
- && pip install -r requirements-deploy.txt
+RUN pip install -r requirements-deploy.txt
 
 COPY --chown=user phishguard ./phishguard
 COPY --chown=user api ./api
@@ -24,7 +23,7 @@ RUN mkdir -p /app/models && chown user /app/models
 
 USER user
 # Models are downloaded at startup from the Hugging Face model repo in PHISHGUARD_HF_REPO
-# (set it as a Space variable), or mount your own folder at /app/models.
+# (e.g. Alxk28/phishguard-models), or mount your own folder at /app/models.
 ENV PHISHGUARD_MODEL_DIR=/app/models PORT=7860
 EXPOSE 7860
 CMD ["sh", "-c", "uvicorn api.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]

@@ -15,19 +15,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-MAX_LEN = 200
-PAD, UNK = 0, 1
-VOCAB_SIZE = 2 + (127 - 32)  # pad, unk, printable ASCII
-
-
-def encode(urls, max_len: int = MAX_LEN) -> np.ndarray:
-    """uint8 matrix (n, max_len); vocab < 256 keeps a 200k-URL dataset under 40 MB."""
-    out = np.zeros((len(urls), max_len), dtype=np.uint8)
-    for i, url in enumerate(urls):
-        for j, ch in enumerate(str(url).lower()[:max_len]):
-            o = ord(ch)
-            out[i, j] = o - 30 if 32 <= o < 127 else UNK
-    return out
+from .cnn_encode import MAX_LEN, PAD, UNK, VOCAB_SIZE, encode  # noqa: F401  (re-exported)
 
 
 class CharCNN(nn.Module):

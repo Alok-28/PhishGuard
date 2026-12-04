@@ -1,8 +1,6 @@
-# Runtime dependencies for the deployed app (torch CPU is installed separately in the Dockerfile).
+# Runtime dependencies for the deployed API. The served models are the compact NumPy versions
+# (phishguard/compact.py), so scikit-learn, PyTorch and pandas are NOT needed here (~270 MB RAM).
 numpy>=1.26
-pandas>=2.1
-scikit-learn==1.7.2
-joblib>=1.3
 tldextract>=5.1
 rapidfuzz>=3.6
 fastapi>=0.110

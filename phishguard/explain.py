@@ -33,7 +33,8 @@ def rf_contributions(rf, x: np.ndarray, positive_class: int = 1):
 
 
 def top_contributions(rf, x, k: int = 8):
-    bias, contrib, prob = rf_contributions(rf, x)
+    # CompactForest (compact.py) computes the same decomposition vectorised over all trees.
+    bias, contrib, prob = rf.contributions(x) if hasattr(rf, "contributions") else rf_contributions(rf, x)
     order = np.argsort(-np.abs(contrib))[:k]
     x = np.asarray(x).ravel()
     return {

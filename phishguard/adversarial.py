@@ -11,8 +11,6 @@ from __future__ import annotations
 import random
 import re
 
-import pandas as pd
-
 from .confusables import HOMOGLYPHS, LEET
 from .features import _OFFICIAL, BRANDS, parse_url
 
@@ -214,7 +212,7 @@ def generate_adversarial(
     variants_per_url: int = 1,
     brands: list[str] | None = None,
     seed: int = 0,
-) -> pd.DataFrame:
+):
     """Return a DataFrame [original, adversarial, attack]; attacks are assigned round-robin
     so every attack type gets an equal share. Unchanged outputs are dropped."""
     rng = random.Random(seed)
@@ -231,4 +229,6 @@ def generate_adversarial(
                 continue
             if adv != url:
                 rows.append((url, adv, name))
+    import pandas as pd  # training-time only; keeps the serving runtime light
+
     return pd.DataFrame(rows, columns=["original", "adversarial", "attack"])

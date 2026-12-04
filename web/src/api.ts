@@ -50,8 +50,13 @@ export interface ModelInfo {
   };
 }
 
+// Where the API lives. Empty = same origin (local dev via the Vite proxy, or the Docker image).
+// On Vercel set VITE_API_URL to the backend, e.g. https://phishguard-api.onrender.com
+export const API_BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/+$/, '');
+export const IS_REMOTE_API = API_BASE !== '';
+
 async function request<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(`${API_BASE}/api${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),

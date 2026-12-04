@@ -1,6 +1,6 @@
 import { ArrowDown, Link2, Loader2, ScanSearch, Shield, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { api, type ModelInfo, type Prediction, type Variant } from './api';
+import { api, IS_REMOTE_API, type ModelInfo, type Prediction, type Variant } from './api';
 import AttackLab from './components/AttackLab';
 import Method from './components/Method';
 import ModelStats from './components/ModelStats';
@@ -17,7 +17,10 @@ const SAFE_EXAMPLES = ['https://en.wikipedia.org/wiki/Phishing', 'https://github
 
 const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-type ApiState = 'checking' | 'online' | 'offline';
+type ApiState = 'checking' | 'waking' | 'online' | 'offline';
+
+// Free hosting puts the API to sleep when idle; waking it takes up to about a minute.
+const WAKE_BUDGET_MS = 120_000;
 
 export default function App() {
   const [url, setUrl] = useState('');
@@ -31,13 +34,32 @@ export default function App() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    api
-      .modelInfo()
-      .then(i => {
-        setInfo(i);
-        setApiState('online');
-      })
-      .catch(() => setApiState('offline'));
+    let cancelled = false;
+    const started = Date.now();
+    const slow = setTimeout(() => !cancelled && setApiState(s => (s === 'checking' ? 'waking' : s)), 2500);
+    const connect = async () => {
+      while (!cancelled) {
+        try {
+          const i = await api.modelInfo();
+          if (cancelled) return;
+          setInfo(i);
+          setApiState('online');
+          return;
+        } catch {
+          if (!IS_REMOTE_API || Date.now() - started > WAKE_BUDGET_MS) {
+            if (!cancelled) setApiState('offline');
+            return;
+          }
+          if (!cancelled) setApiState('waking');
+          await new Promise(r => setTimeout(r, 4000));
+        }
+      }
+    };
+    connect();
+    return () => {
+      cancelled = true;
+      clearTimeout(slow);
+    };
   }, []);
 
   async function scan(target = url, v = variant) {
@@ -172,7 +194,11 @@ export default function App() {
                 <TriangleAlert size={16} aria-hidden />
                 <span>
                   {error}
-                  {apiState === 'offline' && ' Start the API with "uvicorn api.main:app" and try again.'}
+                  {apiState === 'waking' && ' The free server is waking up (up to a minute). Try again shortly.'}
+                  {apiState === 'offline' &&
+                    (IS_REMOTE_API
+                      ? ' The API is not responding right now. Please try again in a minute.'
+                      : ' Start the API with "uvicorn api.main:app" and try again.')}
                 </span>
               </div>
             )}
@@ -227,7 +253,8 @@ export default function App() {
 }
 
 function ApiBadge({ state }: { state: ApiState }) {
-  const text = state === 'online' ? 'Models loaded' : state === 'offline' ? 'API offline' : 'Connecting';
+  const text =
+    state === 'online' ? 'Models loaded' : state === 'offline' ? 'API offline' : state === 'waking' ? 'Waking server…' : 'Connecting';
   return (
     <span className={`api-badge ${state}`}>
       <i aria-hidden /> {text}

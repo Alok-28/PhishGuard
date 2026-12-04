@@ -8,6 +8,9 @@ Environment variables
   PHISHGUARD_HF_REPO     Hugging Face model repo to download models from when the folder is empty
   PHISHGUARD_RATE_LIMIT  requests per minute per client IP on /api (default 60, 0 disables)
   PHISHGUARD_CORS        comma-separated allowed origins (default: Vite dev server + Streamlit)
+  PHISHGUARD_CORS_REGEX  optional origin regex, e.g. https://phishguard.*\\.vercel\\.app for Vercel previews
+
+`python -m api.main --fetch-models` downloads the models and exits (used at build time on Render).
 """
 
 from __future__ import annotations
@@ -38,13 +41,13 @@ state: dict = {}
 
 
 def ensure_models() -> None:
-    """Download the models from the Hugging Face Hub if they are not on disk yet."""
-    if list(MODEL_DIR.glob("rf_*.joblib")) or not HF_REPO:
+    """Download the compact models (~200 MB) from the Hugging Face Hub if none are on disk yet."""
+    if list(MODEL_DIR.glob("rf_*.npz")) or list(MODEL_DIR.glob("rf_*.joblib")) or not HF_REPO:
         return
     from huggingface_hub import snapshot_download
 
     print(f"Downloading models from huggingface.co/{HF_REPO} ...", flush=True)
-    snapshot_download(repo_id=HF_REPO, local_dir=MODEL_DIR, allow_patterns=["*.joblib", "*.pt", "*.json"])
+    snapshot_download(repo_id=HF_REPO, local_dir=MODEL_DIR, allow_patterns=["*.npz", "metadata.json"])
 
 
 @asynccontextmanager
@@ -59,6 +62,7 @@ app = FastAPI(title="PhishGuard API", version=__version__, lifespan=lifespan, do
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("PHISHGUARD_CORS", "http://localhost:5173,http://localhost:8501").split(","),
+    allow_origin_regex=os.getenv("PHISHGUARD_CORS_REGEX") or None,
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
@@ -154,3 +158,11 @@ if WEB_DIST.exists():
         if path and file.is_file() and WEB_DIST.resolve() in file.parents:
             return FileResponse(file)
         return FileResponse(WEB_DIST / "index.html")
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--fetch-models"]:
+        ensure_models()
+        print("models:", sorted(p.name for p in MODEL_DIR.glob("*")))

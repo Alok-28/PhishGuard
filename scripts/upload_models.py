@@ -24,7 +24,7 @@ def main(repo_id: str):
         repo_id=repo_id,
         repo_type="model",
         folder_path=models,
-        allow_patterns=["*.joblib", "*.pt", "*.json"],
+        allow_patterns=["*.joblib", "*.pt", "*.npz", "*.json"],
         commit_message="Upload PhishGuard models",
     )
     api.upload_file(
